@@ -59,6 +59,7 @@ const operationContext = require('./../../Common/sources/operationContext');
 const tenantManager = require('./../../Common/sources/tenantManager');
 const staticRouter = require('./routes/static');
 const configRouter = require('./routes/config');
+const innoscriptaRouter = require('./routes/innoscripta');
 const ms = require('ms');
 const aiProxyHandler = require('./ai/aiProxyHandler');
 
@@ -178,6 +179,8 @@ docsCoServer.install(server, () => {
 		});
 	});
 
+	app.use('/v1/api', innoscriptaRouter);
+
 	app.use('/', staticRouter);
 
 	const rawFileParser = bodyParser.raw(
@@ -206,72 +209,6 @@ docsCoServer.install(server, () => {
 		} else {
 			res.sendStatus(403);
 		}
-	});
-
-	app.get('/api/v1/resources', utils.checkClientIp, (req, res) => {
-		return co(function*() {
-			let ctx = new operationContext.Context();
-			try {
-				ctx.initFromRequest(req);
-				yield ctx.initTenantCache();
-				
-				const { category } = req.query;
-				const validCategories = ['document', 'presentation', 'spreadsheet'];
-				
-				if (category && !validCategories.includes(category)) {
-					res.status(400).json({
-						success: false,
-						error: { code: 'INVALID_CATEGORY', message: `Valid categories: ${validCategories.join(', ')}` }
-					});
-					return;
-				}
-
-				let [licenseInfo] = yield tenantManager.getTenantLicense(ctx);
-				const maxSize = config.get('services.CoAuthoring.server.limits_tempfile_upload');
-				
-				const resources = [
-					{
-						id: 'docx',
-						name: 'Document',
-						category: 'document',
-						fileExtension: 'docx',
-						mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-						limits: { maxFileSize: maxSize, maxPages: licenseInfo ? 10000 : 100 }
-					},
-					{
-						id: 'pptx',
-						name: 'Presentation',
-						category: 'presentation',
-						fileExtension: 'pptx', 
-						mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-						limits: { maxFileSize: maxSize, maxSlides: licenseInfo ? 1000 : 50 }
-					},
-					{
-						id: 'xlsx',
-						name: 'Spreadsheet',
-						category: 'spreadsheet',
-						fileExtension: 'xlsx',
-						mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-						limits: { maxFileSize: maxSize, maxRows: licenseInfo ? 1000000 : 10000 }
-					}
-				];
-
-				let filtered = category ? resources.filter(r => r.category === category) : resources;
-
-				res.setHeader('Content-Type', 'application/json');
-				res.send(JSON.stringify({
-					success: true,
-					data: {
-						resources: filtered,
-						total: filtered.length
-					}
-				}));
-
-			} catch (err) {
-				ctx.logger.error('Resources API error: %s', err.stack);
-				res.status(500).json({ success: false, error: { code: 'SERVER_ERROR' } });
-			}
-		});
 	});
 
 	app.post('/upload/:docid*', rawFileParser, fileUploaderService.uploadImageFile);
