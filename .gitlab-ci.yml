@@ -1,0 +1,26 @@
+stages:
+  - scan
+
+secret_detection:
+  stage: scan
+  image: registry.gitlab.com/security-products/secrets:6
+  script:
+    - /analyzer run
+    - echo "Checking for secrets..."
+    - apk add --no-cache jq
+    - |
+      leaks=$(jq '[.vulnerabilities[] | select(.location.file | startswith(".env") | not)] | length' gl-secret-detection-report.json)
+      echo "Number of vulnerabilities detected: $leaks"
+      if [ "$leaks" -gt 0 ]; then
+        echo "❌ Secrets found! Failing pipeline."
+        exit 1
+      else
+        echo "✅ No secrets found."
+      fi
+  artifacts:
+    reports:
+      secret_detection: gl-secret-detection-report.json
+    paths:
+      - gl-secret-detection-report.json
+    when: always
+  allow_failure: false
