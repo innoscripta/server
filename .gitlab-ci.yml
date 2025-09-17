@@ -4,6 +4,9 @@ stages:
 secret_detection:
   stage: scan
   image: registry.gitlab.com/security-products/secrets:6
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
     - /analyzer run
     - echo "Checking for secrets..."
